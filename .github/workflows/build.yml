@@ -1,0 +1,102 @@
+name: Build bundle
+
+on:
+  schedule:
+    # Daily 02:00 UTC (10:00 Asia/Shanghai): check upstream Nikki feed.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild and re-release even if the version combo already has a release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-bundle
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+
+      - name: Check upstream version combo
+        id: check
+        run: |
+          combo="$(python3 scripts/build-bundle.py --check-only)"
+          echo "$combo"
+          echo "tag=$(echo "$combo" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag"])')" >> "$GITHUB_OUTPUT"
+          echo "combo=$combo" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this combo is already released
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "force rebuild requested"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $TAG already exists, nothing to do"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new version combo $TAG, building"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install UPX
+        if: steps.gate.outputs.build == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq upx-ucl
+
+      - name: Build bundle ipk
+        if: steps.gate.outputs.build == 'true'
+        env:
+          UPX_BIN: upx
+        run: python3 scripts/build-bundle.py
+
+      - name: Publish release
+        if: steps.gate.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          COMBO: ${{ steps.check.outputs.combo }}
+        run: |
+          info="$(cat dist/build-info.json)"
+          notes="$(python3 - <<'PY'
+          import json, os
+          c = json.loads(os.environ["COMBO"])
+          print(f"""Nikki {c['nikki_luci']} + Nikki MCP {c['mcp']} 合成包（aarch64_cortex-a53，.ipk）。
+
+          组件版本：
+          - luci-app-nikki {c['nikki_luci']}
+          - nikki {c['nikki']}
+          - mihomo-meta {c['mihomo_meta']}
+          - luci-i18n-nikki-zh-cn {c['i18n_zh_cn']}
+          - luci-app-nikki-mcp {c['mcp']}
+
+          安装（已分开装官方包/MCP 的先 opkg remove 分开包名，配置保留）：
+          ```
+          opkg update
+          opkg install /tmp/luci-app-nikki-mcp-bundle_{c['nikki_luci']}-3_aarch64_cortex-a53.ipk
+          ```
+          MCP 默认只读，Token 在 LuCI「服务 → Nikki → MCP」子页查看。
+          """)
+          PY
+          )"
+          # Replace an existing release of the same tag on force rebuild.
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Nikki ${TAG#v} bundle" \
+            --notes "$notes" \
+            dist/*.ipk dist/*.sha256 dist/build-info.json
