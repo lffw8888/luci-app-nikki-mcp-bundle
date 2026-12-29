@@ -359,11 +359,48 @@ def merge(packages, combo, work):
         f.write("\n")
     print("menu: MCP page moved to admin/services/nikki/mcp (order 70)")
 
+    # App version display: luci.nikki's version method queries the
+    # installed package by the name "luci-app-nikki", which does not
+    # exist under the bundle (Provides does not match list-installed),
+    # so the LuCI status page showed a blank plugin version. Fall
+    # back to the bundle package name. Assert the upstream text so a
+    # future upstream restructure fails the build instead of silently
+    # shipping a blank version again.
+    rpcd_rel = "usr/share/rpcd/ucode/luci.nikki"
+    rpcd_path = os.path.join(root, rpcd_rel)
+    with open(rpcd_path) as f:
+        rpcd_text = f.read()
+    version_queries = [
+        ("opkg list-installed luci-app-nikki | cut -d \" \" -f 3",
+         "{ opkg list-installed luci-app-nikki; "
+         "opkg list-installed luci-app-nikki-mcp-bundle; } "
+         "| head -n 1 | cut -d \" \" -f 3"),
+        ("apk list -I luci-app-nikki | cut -d \" \" -f 1 "
+         "| cut -d \"-\" -f 4",
+         "{ apk list -I luci-app-nikki; "
+         "apk list -I luci-app-nikki-mcp-bundle; } "
+         "| head -n 1 | cut -d \" \" -f 1 "
+         "| sed -e \"s/^luci-app-nikki-mcp-bundle-//\" "
+         "-e \"s/^luci-app-nikki-//\""),
+    ]
+    for old_query, new_query in version_queries:
+        if rpcd_text.count(old_query) != 1:
+            raise SystemExit(
+                "luci.nikki version query not found exactly once, "
+                f"upstream structure changed: {old_query!r}")
+        rpcd_text = rpcd_text.replace(old_query, new_query)
+        if new_query not in rpcd_text or old_query in rpcd_text:
+            raise SystemExit(
+                f"luci.nikki version query transform failed: {old_query!r}")
+    with open(rpcd_path, "w") as f:
+        f.write(rpcd_text)
+    print("rpcd: version query falls back to bundle package name")
+
     installed = int(subprocess.check_output(
         ["du", "-sb", root]).split()[0])
     luci_ver = combo["nikki_luci"]
     control_text = f"""Package: luci-app-nikki-mcp-bundle
-Version: {luci_ver}-3
+Version: {luci_ver}-4
 Architecture: {ARCH}
 Maintainer: nikki-mcp bundle (Nikki by nikkinikki-org)
 Section: luci
@@ -445,7 +482,7 @@ exit 0
 
     os.makedirs(DIST, exist_ok=True)
     out = os.path.join(
-        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-3_{ARCH}.ipk")
+        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-4_{ARCH}.ipk")
     assemble_ipk(root, ctrl, out)
 
     # verify payload == union of inputs
@@ -462,9 +499,12 @@ exit 0
                     dt.extractfile(m).read()).hexdigest()
             got[name] = (m.size, digest)
     want = {k: (v[1], v[2]) for k, v in seen.items()}
-    # the MCP menu JSON is intentionally transformed (sub-page move)
+    # the MCP menu JSON (sub-page move) and the luci.nikki rpcd
+    # script (version query fallback) are intentionally transformed
     want.pop(menu_rel, None)
     got.pop(menu_rel, None)
+    want.pop(rpcd_rel, None)
+    got.pop(rpcd_rel, None)
     # directories synthesized as parents may appear in got but not want
     extra = {k: v for k, v in got.items()
              if k not in want and v[1] is not None}
