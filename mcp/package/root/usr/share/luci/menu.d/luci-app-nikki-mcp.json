@@ -1,0 +1,1 @@
+{"admin/services/nikki_mcp":{"action":{"path":"nikki_mcp/nikki_mcp","type":"view"},"depends":{"acl":["luci-app-nikki-mcp"],"uci":{"nikki-mcp":true}},"order":61,"title":"Nikki MCP"}}

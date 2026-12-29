@@ -1,0 +1,23 @@
+This project repackages unmodified upstream OpenWrt packages into a single
+bundle ipk, together with the Nikki MCP component built from this
+repository.
+
+Upstream components and their licenses:
+
+- Nikki (nikki, luci-app-nikki, luci-i18n-nikki-zh-cn)
+  Source: https://github.com/nikkinikki-org/OpenWrt-nikki
+  Packages fetched from the official feed:
+  https://nikkinikki.pages.dev/openwrt-24.10/aarch64_cortex-a53/nikki/
+  License: GPL-3.0
+
+- mihomo-meta (mihomo core)
+  Source: https://github.com/MetaCubeX/mihomo
+  License: GPL-3.0
+
+The corresponding source code for the GPL-3.0 components is available at
+the upstream repositories above. The bundle ipk only merges the official
+package payloads and maintainer scripts; it does not modify the upstream
+binaries.
+
+The build scripts and Nikki MCP code in this repository are MIT licensed;
+see LICENSE.

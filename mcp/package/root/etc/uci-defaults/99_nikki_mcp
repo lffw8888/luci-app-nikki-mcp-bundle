@@ -1,0 +1,10 @@
+#!/bin/sh
+# Register with LuCI apply/rollback so saving the Nikki MCP page
+# restarts the service.
+uci -q get ucitrack.@nikki-mcp[0] >/dev/null || {
+	uci add ucitrack nikki-mcp >/dev/null
+	uci set ucitrack.@nikki-mcp[-1].init=nikki-mcp
+	uci commit ucitrack
+}
+rm -f /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
+exit 0

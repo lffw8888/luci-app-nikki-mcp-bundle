@@ -1,0 +1,1 @@
+{"luci-app-nikki-mcp":{"description":"Grant access to Nikki MCP configuration and service control","read":{"ubus":{"luci.nikki_mcp":["status"]},"uci":["nikki-mcp"]},"write":{"ubus":{"luci.nikki_mcp":["regen_token","control"]},"uci":["nikki-mcp"]}}}

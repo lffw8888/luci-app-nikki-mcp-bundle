@@ -1,0 +1,58 @@
+#!/bin/sh
+# rpcd backend for luci-app-nikki-mcp: status, token regeneration, control.
+
+. /usr/share/libubox/jshn.sh
+
+case "$1" in
+list)
+	json_init
+	json_add_object "status"
+	json_close_object
+	json_add_object "regen_token"
+	json_close_object
+	json_add_object "control"
+	json_add_string "action" "start|stop|restart"
+	json_close_object
+	json_dump
+	;;
+call)
+	case "$2" in
+	status)
+		running=0
+		pidof nikki-mcp >/dev/null 2>&1 && running=1
+		port=$(uci -q get nikki-mcp.main.port)
+		allow_write=$(uci -q get nikki-mcp.main.allow_write)
+		json_init
+		json_add_boolean "running" "$running"
+		json_add_string "port" "${port:-7901}"
+		json_add_boolean "allow_write" "${allow_write:-0}"
+		json_dump
+		;;
+	regen_token)
+		token=$(head -c 16 /dev/urandom | hexdump -v -e '1/1 "%02x"')
+		ok=0
+		if [ -n "$token" ]; then
+			uci set nikki-mcp.main.token="$token" && uci commit nikki-mcp && ok=1
+			/etc/init.d/nikki-mcp restart >/dev/null 2>&1
+		fi
+		json_init
+		json_add_boolean "ok" "$ok"
+		json_add_string "token" "$token"
+		json_dump
+		;;
+	control)
+		read -r input
+		json_load "$input" 2>/dev/null
+		json_get_var action action
+		case "$action" in
+		start|stop|restart)
+			/etc/init.d/nikki-mcp "$action" >/dev/null 2>&1
+			;;
+		esac
+		json_init
+		json_add_boolean "ok" 1
+		json_dump
+		;;
+	esac
+	;;
+esac
