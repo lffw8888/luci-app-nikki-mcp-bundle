@@ -26,10 +26,12 @@ SNAPSHOT 官方只有 .apk，本项目只做 .ipk。
 一个 Go 静态小二进制（约 2 MB，空闲内存约 6~8 MB），在路由器上提供
 MCP over HTTP 接口（端口 7901），AI Agent 可直接管理 Nikki/mihomo：
 
-- 只读工具：状态、策略组、节点、延迟、连接、规则、providers、
-  订阅（脱敏）、配置（脱敏）、日志（脱敏）
-- 写工具（默认关闭）：切节点、切模式、更新 provider/订阅、
-  服务启停重启、白名单配置修改、关闭连接
+- 只读工具（13 个）：状态、策略组、节点、延迟、连接摘要/细查、
+  流量统计、规则、providers、订阅（脱敏）、配置（脱敏）、
+  mixin.yaml（脱敏）、日志（脱敏）
+- 写工具（12 个，默认关闭）：切节点、切模式、更新 provider、
+  订阅增删/更新、profile 切换（失败回滚）、mixin.yaml 编辑
+  （校验+备份+回滚）、服务启停重启、白名单配置修改、关闭连接
 - **默认只读**，写操作需在 LuCI「服务 → Nikki → MCP」子页手动打开
   `allow_write`
 - Bearer Token 首次启动自动生成，写在 UCI，在 LuCI 页面查看；
@@ -42,12 +44,12 @@ MCP over HTTP 接口（端口 7901），AI Agent 可直接管理 Nikki/mihomo：
 ## 安装
 
 从 [Releases](../../releases) 下载最新的
-`luci-app-nikki-mcp-bundle_<版本>-1_aarch64_cortex-a53.ipk`，
+`luci-app-nikki-mcp-bundle_<版本>-5_aarch64_cortex-a53.ipk`，
 传到路由器后：
 
 ```bash
 opkg update
-opkg install /tmp/luci-app-nikki-mcp-bundle_*-1_aarch64_cortex-a53.ipk
+opkg install /tmp/luci-app-nikki-mcp-bundle_*-5_aarch64_cortex-a53.ipk
 ```
 
 安装占用约 58 MB（主要是 mihomo 内核），先看 `df -h /overlay`。
@@ -59,7 +61,7 @@ opkg install /tmp/luci-app-nikki-mcp-bundle_*-1_aarch64_cortex-a53.ipk
 ```bash
 opkg remove luci-app-nikki-mcp luci-i18n-nikki-zh-cn luci-app-nikki nikki mihomo-meta
 opkg update
-opkg install /tmp/luci-app-nikki-mcp-bundle_*-1_aarch64_cortex-a53.ipk
+opkg install /tmp/luci-app-nikki-mcp-bundle_*-5_aarch64_cortex-a53.ipk
 ```
 
 没装过的包名 remove 报错可忽略。升级合成包直接覆盖 install 新版即可。
@@ -91,7 +93,7 @@ GitHub Actions 工作流 `.github/workflows/build.yml`：
 - 先跑 `scripts/build-bundle.py --check-only`，从 Nikki 官方 feed
   （nikkinikki.pages.dev）的 Packages 索引解析最新版本组合
   （luci-app-nikki + nikki + mihomo-meta + 中文包 + MCP 版本）
-- 版本组合对应的 Release tag（如 `v1.27.0-mcp1.0.2`）已存在则跳过；
+- 版本组合对应的 Release tag（如 `v1.27.0-mcp1.1.0`）已存在则跳过；
   有新版才下载官方包（校验 SHA256）、编译 MCP、合成、验证、
   发布 Release（附 ipk、sha256 与 build-info.json）
 

@@ -400,7 +400,7 @@ def merge(packages, combo, work):
         ["du", "-sb", root]).split()[0])
     luci_ver = combo["nikki_luci"]
     control_text = f"""Package: luci-app-nikki-mcp-bundle
-Version: {luci_ver}-4
+Version: {luci_ver}-5
 Architecture: {ARCH}
 Maintainer: nikki-mcp bundle (Nikki by nikkinikki-org)
 Section: luci
@@ -482,7 +482,7 @@ exit 0
 
     os.makedirs(DIST, exist_ok=True)
     out = os.path.join(
-        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-4_{ARCH}.ipk")
+        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-5_{ARCH}.ipk")
     assemble_ipk(root, ctrl, out)
 
     # verify payload == union of inputs

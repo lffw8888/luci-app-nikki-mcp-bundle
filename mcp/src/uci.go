@@ -8,9 +8,13 @@ import (
 // Minimal UCI file parser (read-only). Enough for /etc/config/nikki.
 
 type uciSection struct {
-	Type    string
-	Name    string // may be empty for anonymous sections
-	Options map[string][]string
+	Type string
+	Name string // may be empty for anonymous sections
+	// TypeIndex is the section's index among sections of the same
+	// type, matching UCI's @type[index] addressing for anonymous
+	// sections.
+	TypeIndex int
+	Options   map[string][]string
 }
 
 func (s *uciSection) get(key string) string {
@@ -31,6 +35,7 @@ func parseUCIFile(path string) ([]*uciSection, error) {
 func parseUCI(text string) []*uciSection {
 	var sections []*uciSection
 	var cur *uciSection
+	typeCounts := map[string]int{}
 	for _, line := range strings.Split(text, "\n") {
 		fields := uciFields(strings.TrimSpace(line))
 		if len(fields) == 0 {
@@ -45,6 +50,8 @@ func parseUCI(text string) []*uciSection {
 			if len(fields) > 2 {
 				cur.Name = fields[2]
 			}
+			cur.TypeIndex = typeCounts[cur.Type]
+			typeCounts[cur.Type]++
 			sections = append(sections, cur)
 		case "option", "list":
 			if cur != nil && len(fields) >= 3 {

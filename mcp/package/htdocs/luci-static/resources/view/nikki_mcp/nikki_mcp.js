@@ -35,7 +35,7 @@ return view.extend({
 		var m, s, o;
 
 		m = new form.Map('nikki-mcp', _('Nikki MCP'),
-			_('让 AI Agent 通过 MCP 协议管理 Nikki / mihomo。只读工具始终可用；写工具（切节点、改模式、重启等）需开启「允许写操作」。Token 等同管理入口，请勿泄露、勿将端口映射到公网。'));
+			_('让 AI Agent 通过 MCP 协议管理 Nikki / mihomo。只读工具始终可用；写工具（切节点、改模式、订阅管理、切换配置、编辑 mixin、重启等）需开启「允许写操作」。Token 等同管理入口，请勿泄露、勿将端口映射到公网。'));
 
 		s = m.section(form.NamedSection, 'main', 'nikki-mcp', _('设置'));
 		s.addremove = false;
@@ -63,7 +63,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Flag, 'allow_write', _('允许写操作'),
-			_('关闭时 Agent 只能查看状态、节点、连接、日志（只读）。开启后可切节点、改模式、更新订阅、重启 Nikki、改白名单配置。'));
+			_('关闭时 Agent 只能查看状态、节点、连接、日志（只读）。开启后可切节点、改模式、增删/更新订阅、切换 profile、编辑 mixin.yaml（带备份回滚）、重启 Nikki、改白名单配置。'));
 		o.default = '0';
 		o.rmempty = false;
 

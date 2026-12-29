@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "1.0.2"
+const version = "1.1.0"
 
 // Server holds runtime configuration and injectable dependencies (for tests).
 type Server struct {
@@ -28,30 +28,36 @@ type Server struct {
 	AllowWrite bool
 
 	// Paths on the router; overridable in tests.
-	NikkiUCIPath   string // /etc/config/nikki
-	RunConfigPath  string // /etc/nikki/run/config.yaml
-	StartedFlag    string // /var/run/nikki/started.flag
-	AppLogPath     string // /var/log/nikki/app.log
-	CoreLogPath    string // /var/log/nikki/core.log
-	NikkiInitPath  string // /etc/init.d/nikki
-	MihomoURLOver  string // env override, tests/local
-	MihomoSecOver  string
-	HTTPClient     *http.Client
-	Exec           func(ctx context.Context, name string, args ...string) (string, error)
+	NikkiUCIPath     string // /etc/config/nikki
+	RunConfigPath    string // /etc/nikki/run/config.yaml
+	StartedFlag      string // /var/run/nikki/started.flag
+	AppLogPath       string // /var/log/nikki/app.log
+	CoreLogPath      string // /var/log/nikki/core.log
+	NikkiInitPath    string // /etc/init.d/nikki
+	MixinPath        string // /etc/nikki/mixin.yaml
+	ProfilesDir      string // /etc/nikki/profiles
+	SubscriptionsDir string // /etc/nikki/subscriptions
+	MihomoURLOver    string // env override, tests/local
+	MihomoSecOver    string
+	HTTPClient       *http.Client
+	Exec             func(ctx context.Context, name string, args ...string) (string, error)
 }
 
 func defaultServer() *Server {
 	return &Server{
-		NikkiUCIPath:  envOr("NIKKI_MCP_NIKKI_UCI", "/etc/config/nikki"),
-		RunConfigPath: envOr("NIKKI_MCP_RUN_CONFIG", "/etc/nikki/run/config.yaml"),
-		StartedFlag:   envOr("NIKKI_MCP_STARTED_FLAG", "/var/run/nikki/started.flag"),
-		AppLogPath:    envOr("NIKKI_MCP_APP_LOG", "/var/log/nikki/app.log"),
-		CoreLogPath:   envOr("NIKKI_MCP_CORE_LOG", "/var/log/nikki/core.log"),
-		NikkiInitPath: envOr("NIKKI_MCP_NIKKI_INIT", "/etc/init.d/nikki"),
-		MihomoURLOver: os.Getenv("NIKKI_MCP_MIHOMO_URL"),
-		MihomoSecOver: os.Getenv("NIKKI_MCP_MIHOMO_SECRET"),
-		HTTPClient:    &http.Client{Timeout: 15 * time.Second},
-		Exec:          execRun,
+		NikkiUCIPath:     envOr("NIKKI_MCP_NIKKI_UCI", "/etc/config/nikki"),
+		RunConfigPath:    envOr("NIKKI_MCP_RUN_CONFIG", "/etc/nikki/run/config.yaml"),
+		StartedFlag:      envOr("NIKKI_MCP_STARTED_FLAG", "/var/run/nikki/started.flag"),
+		AppLogPath:       envOr("NIKKI_MCP_APP_LOG", "/var/log/nikki/app.log"),
+		CoreLogPath:      envOr("NIKKI_MCP_CORE_LOG", "/var/log/nikki/core.log"),
+		NikkiInitPath:    envOr("NIKKI_MCP_NIKKI_INIT", "/etc/init.d/nikki"),
+		MixinPath:        envOr("NIKKI_MCP_MIXIN", "/etc/nikki/mixin.yaml"),
+		ProfilesDir:      envOr("NIKKI_MCP_PROFILES_DIR", "/etc/nikki/profiles"),
+		SubscriptionsDir: envOr("NIKKI_MCP_SUBSCRIPTIONS_DIR", "/etc/nikki/subscriptions"),
+		MihomoURLOver:    os.Getenv("NIKKI_MCP_MIHOMO_URL"),
+		MihomoSecOver:    os.Getenv("NIKKI_MCP_MIHOMO_SECRET"),
+		HTTPClient:       &http.Client{Timeout: 15 * time.Second},
+		Exec:             execRun,
 	}
 }
 

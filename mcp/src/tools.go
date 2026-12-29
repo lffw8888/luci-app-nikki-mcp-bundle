@@ -27,8 +27,12 @@ func schema(props map[string]any, required ...string) map[string]any {
 	}
 	return s
 }
-func strProp(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-func intProp(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
+func strProp(desc string) map[string]any {
+	return map[string]any{"type": "string", "description": desc}
+}
+func intProp(desc string) map[string]any {
+	return map[string]any{"type": "integer", "description": desc}
+}
 func boolProp(desc string) map[string]any {
 	return map[string]any{"type": "boolean", "description": desc}
 }
@@ -43,7 +47,7 @@ var tools = []toolDef{
 	{Name: "proxy_delay", Description: "测延迟：给 group 测整组，给 name 测单个节点（毫秒，0/超时表示不通）",
 		InputSchema: schema(map[string]any{
 			"group": strProp("策略组名称（与 name 二选一）"), "name": strProp("节点名称"),
-			"url": strProp("测速 URL，默认 http://www.gstatic.com/generate_204"),
+			"url":        strProp("测速 URL，默认 http://www.gstatic.com/generate_204"),
 			"timeout_ms": intProp("超时毫秒，默认 5000，范围 500-30000")})},
 	{Name: "connections", Description: "当前连接摘要：总数、流量、按规则/链路/目标域名聚合（不返回全部连接原文）",
 		InputSchema: schema(map[string]any{"top": intProp("聚合榜单条数，默认 10，上限 50")})},
@@ -57,6 +61,16 @@ var tools = []toolDef{
 		InputSchema: schema(map[string]any{})},
 	{Name: "nikki_logs", Description: "Nikki 最近日志（app.log + core.log，已脱敏）",
 		InputSchema: schema(map[string]any{"lines": intProp("行数，默认 100，上限 500")})},
+	{Name: "connections_detail", Description: "连接细查：逐条连接详情（目标/源/规则/链路/流量/时长），可按域名、源 IP、链路过滤",
+		InputSchema: schema(map[string]any{
+			"host_contains":  strProp("目标域名包含（不区分大小写）"),
+			"source_ip":      strProp("源 IP 精确匹配，如 192.168.1.50"),
+			"chain_contains": strProp("链路节点名包含（不区分大小写）"),
+			"limit":          intProp("最多返回条数，默认 50，上限 200")})},
+	{Name: "traffic_stats", Description: "流量统计：核心自启动累计总量 + 当前存活连接累计，按域名/源设备/链路聚合 Top N（字节）",
+		InputSchema: schema(map[string]any{"top": intProp("聚合榜单条数，默认 10，上限 50")})},
+	{Name: "mixin_get", Description: "读取 /etc/nikki/mixin.yaml（敏感键值打码），并报告 mixin 文件是否已启用合并",
+		InputSchema: schema(map[string]any{})},
 
 	{Name: "proxy_select", Description: "【写】为策略组选择节点", Write: true,
 		InputSchema: schema(map[string]any{"group": strProp("策略组名称"), "name": strProp("节点名称")}, "group", "name")},
@@ -70,11 +84,31 @@ var tools = []toolDef{
 		InputSchema: schema(map[string]any{"action": strProp("start | stop | restart | reload")}, "action")},
 	{Name: "config_set", Description: "【写】修改白名单内的 Nikki UCI 配置键；apply=true 时自动重启 Nikki 生效", Write: true,
 		InputSchema: schema(map[string]any{
-			"key": strProp("section.option，如 proxy.tcp_mode；白名单见工具说明"),
+			"key":   strProp("section.option，如 proxy.tcp_mode；白名单见工具说明"),
 			"value": map[string]any{"description": "新值（字符串/布尔/数字）"},
 			"apply": boolProp("是否立即重启 Nikki 生效，默认 false")}, "key", "value")},
 	{Name: "close_connections", Description: "【写】关闭连接：不给 id 关全部，给 id 关单个", Write: true,
 		InputSchema: schema(map[string]any{"id": strProp("连接 id（可选）")})},
+	{Name: "connection_close", Description: "【写】按 id 关闭单个连接（id 见 connections_detail）", Write: true,
+		InputSchema: schema(map[string]any{"id": strProp("连接 id")}, "id")},
+	{Name: "subscription_add", Description: "【写】新增订阅：创建 UCI subscription section 并首次下载；URL 不回显。switch=true 时下载后切换为当前 profile", Write: true,
+		InputSchema: schema(map[string]any{
+			"name":       strProp("订阅名称（1-32 位字母/数字/下划线/连字符，作 section 名）"),
+			"url":        strProp("订阅 URL（http/https）"),
+			"info_url":   strProp("订阅信息 URL（可选）"),
+			"user_agent": strProp("User-Agent，默认 clash（可填 clash.meta/mihomo）"),
+			"prefer":     strProp("remote（默认，每次启动重新下载）| local"),
+			"update":     boolProp("创建后立即下载，默认 true"),
+			"switch":     boolProp("下载后切换为当前 profile 并重启生效，默认 false")}, "name", "url")},
+	{Name: "subscription_remove", Description: "【写】删除订阅 section 及其 header 与已下载文件；正被当前 profile 使用的拒绝删除", Write: true,
+		InputSchema: schema(map[string]any{"section_id": strProp("订阅的 UCI section 名称")}, "section_id")},
+	{Name: "profile_switch", Description: "【写】切换当前 profile（subscription:<名称> 或 file:<文件名>.yaml，也可只给名称）；运行中自动重启验证，失败回滚", Write: true,
+		InputSchema: schema(map[string]any{
+			"profile": strProp("subscription:<名称> | file:<文件名>.yaml | 订阅名"),
+			"force":   boolProp("已是当前 profile 时也强制重启应用")}, "profile")},
+	{Name: "mixin_set", Description: "【写】整文件替换 /etc/nikki/mixin.yaml：YAML 校验、自动备份、自动开启 mixin 文件合并、重启验证、失败自动回滚", Write: true,
+		InputSchema: schema(map[string]any{
+			"content": strProp("mixin.yaml 全文（顶层 YAML 映射，上限 256KB）")}, "content")},
 }
 
 func toolDefs() []toolDef { return tools }
@@ -137,6 +171,22 @@ func (s *Server) callTool(ctx context.Context, name string, args map[string]any)
 		out, err = s.tConfigSet(ctx, args)
 	case "close_connections":
 		out, err = s.tCloseConnections(ctx, args)
+	case "connections_detail":
+		out, err = s.tConnectionsDetail(ctx, args)
+	case "traffic_stats":
+		out, err = s.tTrafficStats(ctx, args)
+	case "mixin_get":
+		out, err = s.tMixinGet()
+	case "connection_close":
+		out, err = s.tConnectionClose(ctx, args)
+	case "subscription_add":
+		out, err = s.tSubscriptionAdd(ctx, args)
+	case "subscription_remove":
+		out, err = s.tSubscriptionRemove(ctx, args)
+	case "profile_switch":
+		out, err = s.tProfileSwitch(ctx, args)
+	case "mixin_set":
+		out, err = s.tMixinSet(ctx, args)
 	}
 	if err != nil {
 		return toolError(redactText(err.Error()))
@@ -327,27 +377,12 @@ func (s *Server) tProxyDelay(ctx context.Context, args map[string]any) (any, err
 
 func (s *Server) tConnections(ctx context.Context, args map[string]any) (any, error) {
 	top := argInt(args, "top", 10, 1, 50)
-	var resp struct {
-		DownloadTotal int64 `json:"downloadTotal"`
-		UploadTotal   int64 `json:"uploadTotal"`
-		Connections   []struct {
-			Metadata struct {
-				Host        string `json:"host"`
-				Destination string `json:"destinationIP"`
-				Network     string `json:"network"`
-			} `json:"metadata"`
-			Upload   int64    `json:"upload"`
-			Download int64    `json:"download"`
-			Chains   []string `json:"chains"`
-			Rule     string   `json:"rule"`
-			RulePay  string   `json:"rulePayload"`
-		} `json:"connections"`
-	}
-	if err := s.mihomo().get(ctx, "/connections", nil, &resp); err != nil {
+	upTotal, downTotal, conns, err := s.fetchConnections(ctx)
+	if err != nil {
 		return nil, err
 	}
 	byRule, byChain, byHost := map[string]int{}, map[string]int{}, map[string]int{}
-	for _, conn := range resp.Connections {
+	for _, conn := range conns {
 		rule := conn.Rule
 		if conn.RulePay != "" {
 			rule += "(" + conn.RulePay + ")"
@@ -356,16 +391,12 @@ func (s *Server) tConnections(ctx context.Context, args map[string]any) (any, er
 		if len(conn.Chains) > 0 {
 			byChain[conn.Chains[len(conn.Chains)-1]]++
 		}
-		host := conn.Metadata.Host
-		if host == "" {
-			host = conn.Metadata.Destination
-		}
-		byHost[host]++
+		byHost[connHost(conn)]++
 	}
 	return map[string]any{
-		"total": len(resp.Connections), "upload_total": resp.UploadTotal,
-		"download_total": resp.DownloadTotal,
-		"by_rule": topN(byRule, top), "by_chain": topN(byChain, top),
+		"total": len(conns), "upload_total": upTotal,
+		"download_total": downTotal,
+		"by_rule":        topN(byRule, top), "by_chain": topN(byChain, top),
 		"by_host": topN(byHost, top),
 	}, nil
 }
@@ -576,6 +607,26 @@ func (s *Server) tProviderUpdate(ctx context.Context, args map[string]any) (any,
 	return map[string]any{"ok": true, "provider": name}, nil
 }
 
+// doSubscriptionUpdate triggers Nikki's subscription download via ubus,
+// falling back to the init script. Returns (via, success, error).
+func (s *Server) doSubscriptionUpdate(ctx context.Context, sectionID string) (string, bool, error) {
+	payload, _ := json.Marshal(map[string]string{"section_id": sectionID})
+	out, err := s.Exec(ctx, "ubus", "call", "luci.nikki", "update_subscription", string(payload))
+	if err == nil {
+		var res map[string]any
+		if json.Unmarshal([]byte(out), &res) == nil {
+			if v, present := res["success"]; present {
+				return "ubus luci.nikki", v == true, nil
+			}
+		}
+		return "ubus luci.nikki", true, nil
+	}
+	if _, err2 := s.Exec(ctx, s.NikkiInitPath, "update_subscription", sectionID); err2 != nil {
+		return "", false, fmt.Errorf("更新订阅失败（ubus 与 init 脚本均失败）")
+	}
+	return "init.d update_subscription", true, nil
+}
+
 func (s *Server) tSubscriptionUpdate(ctx context.Context, args map[string]any) (any, error) {
 	sectionID := argStr(args, "section_id")
 	if sectionID == "" {
@@ -594,20 +645,11 @@ func (s *Server) tSubscriptionUpdate(ctx context.Context, args map[string]any) (
 	if !found {
 		return nil, fmt.Errorf("订阅 section 不存在: %s（用 subscriptions 工具查看）", sectionID)
 	}
-	payload, _ := json.Marshal(map[string]string{"section_id": sectionID})
-	out, err := s.Exec(ctx, "ubus", "call", "luci.nikki", "update_subscription", string(payload))
-	if err == nil {
-		var res map[string]any
-		if json.Unmarshal([]byte(out), &res) == nil {
-			return map[string]any{"ok": res["success"] == true, "section_id": sectionID, "via": "ubus luci.nikki"}, nil
-		}
-		return map[string]any{"ok": true, "section_id": sectionID, "via": "ubus luci.nikki"}, nil
+	via, ok, err := s.doSubscriptionUpdate(ctx, sectionID)
+	if err != nil {
+		return nil, err
 	}
-	// Fallback: init script extra command.
-	if _, err2 := s.Exec(ctx, s.NikkiInitPath, "update_subscription", sectionID); err2 != nil {
-		return nil, fmt.Errorf("更新订阅失败（ubus 与 init 脚本均失败）")
-	}
-	return map[string]any{"ok": true, "section_id": sectionID, "via": "init.d update_subscription"}, nil
+	return map[string]any{"ok": ok, "section_id": sectionID, "via": via}, nil
 }
 
 func (s *Server) tServiceControl(ctx context.Context, args map[string]any) (any, error) {
@@ -640,22 +682,22 @@ func (s *Server) tCloseConnections(ctx context.Context, args map[string]any) (an
 // config_set whitelist: only keys verified against the upstream
 // nikki.conf / LuCI views. Anything else is refused.
 var configWhitelist = map[string]func(string) bool{
-	"config.enabled":            boolVal,
-	"config.profile":            profileVal,
-	"config.scheduled_restart":  boolVal,
-	"proxy.enabled":             boolVal,
-	"proxy.tcp_mode":            enumVal("redirect", "tproxy", "tun"),
-	"proxy.udp_mode":            enumVal("tproxy", "tun"),
-	"proxy.ipv4_proxy":          boolVal,
-	"proxy.ipv6_proxy":          boolVal,
-	"proxy.router_proxy":        boolVal,
-	"proxy.lan_proxy":           boolVal,
-	"mixin.mode":                enumVal("rule", "global", "direct"),
-	"mixin.ipv6":                boolVal,
-	"mixin.tun_enabled":         boolVal,
-	"mixin.allow_lan":           boolVal,
-	"mixin.log_level":           enumVal("silent", "error", "warning", "info", "debug"),
-	"mixin.selection_cache":     boolVal,
+	"config.enabled":           boolVal,
+	"config.profile":           profileVal,
+	"config.scheduled_restart": boolVal,
+	"proxy.enabled":            boolVal,
+	"proxy.tcp_mode":           enumVal("redirect", "tproxy", "tun"),
+	"proxy.udp_mode":           enumVal("tproxy", "tun"),
+	"proxy.ipv4_proxy":         boolVal,
+	"proxy.ipv6_proxy":         boolVal,
+	"proxy.router_proxy":       boolVal,
+	"proxy.lan_proxy":          boolVal,
+	"mixin.mode":               enumVal("rule", "global", "direct"),
+	"mixin.ipv6":               boolVal,
+	"mixin.tun_enabled":        boolVal,
+	"mixin.allow_lan":          boolVal,
+	"mixin.log_level":          enumVal("silent", "error", "warning", "info", "debug"),
+	"mixin.selection_cache":    boolVal,
 }
 
 func boolVal(v string) bool { return v == "0" || v == "1" }
