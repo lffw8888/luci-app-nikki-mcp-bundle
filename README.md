@@ -17,8 +17,9 @@ SNAPSHOT 官方只有 .apk，本项目只做 .ipk。
 | luci-app-nikki | LuCI 界面「服务 → Nikki」 |
 | luci-i18n-nikki-zh-cn | 中文语言包 |
 | luci-app-nikki-mcp | Nikki MCP：让 AI Agent 通过 MCP 直接管理 Nikki，LuCI「服务 → Nikki → MCP」子页 |
+| yq | YAML 处理工具（ImmortalWrt feed 版），nikki 运行时依赖；自编译固件源常缺此包，故直接打包进来 |
 
-合成包包名 `luci-app-nikki-mcp-bundle`，`Provides` 上述五个包名，
+合成包包名 `luci-app-nikki-mcp-bundle`，`Provides` 上述六个包名，
 与分开装的包 `Conflicts`，避免文件冲突。
 
 ## Nikki MCP 是什么
@@ -44,24 +45,24 @@ MCP over HTTP 接口（端口 7901），AI Agent 可直接管理 Nikki/mihomo：
 ## 安装
 
 从 [Releases](../../releases) 下载最新的
-`luci-app-nikki-mcp-bundle_<版本>-5_aarch64_cortex-a53.ipk`，
+`luci-app-nikki-mcp-bundle_<版本>-6_aarch64_cortex-a53.ipk`，
 传到路由器后：
 
 ```bash
 opkg update
-opkg install /tmp/luci-app-nikki-mcp-bundle_*-5_aarch64_cortex-a53.ipk
+opkg install /tmp/luci-app-nikki-mcp-bundle_*-6_aarch64_cortex-a53.ipk
 ```
 
-安装占用约 58 MB（主要是 mihomo 内核），先看 `df -h /overlay`。
+安装占用约 70 MB（主要是 mihomo 内核与 yq），先看 `df -h /overlay`。
 
 ### 已分开装了官方包 / MCP 的迁移
 
 先删分开的包名（配置和 MCP Token 会保留），再装合成包：
 
 ```bash
-opkg remove luci-app-nikki-mcp luci-i18n-nikki-zh-cn luci-app-nikki nikki mihomo-meta
+opkg remove luci-app-nikki-mcp luci-i18n-nikki-zh-cn luci-app-nikki nikki mihomo-meta yq
 opkg update
-opkg install /tmp/luci-app-nikki-mcp-bundle_*-5_aarch64_cortex-a53.ipk
+opkg install /tmp/luci-app-nikki-mcp-bundle_*-6_aarch64_cortex-a53.ipk
 ```
 
 没装过的包名 remove 报错可忽略。升级合成包直接覆盖 install 新版即可。
@@ -74,8 +75,9 @@ opkg remove luci-app-nikki-mcp-bundle
 
 ## 依赖提醒
 
-合成包的 Depends 只保留 `libc, ca-bundle, ip-full, curl, yq, luci-base,
-rpcd`，**不写 `firewall4` 和 `kmod-*`**：自编译固件的 opkg 源里通常没有
+合成包的 Depends 只保留 `libc, ca-bundle, ip-full, curl, luci-base,
+rpcd`（yq 已打包进合成包，不再依赖软件源；已单独装过 yq 的需先
+`opkg remove yq`，否则与合成包冲突），**不写 `firewall4` 和 `kmod-*`**：自编译固件的 opkg 源里通常没有
 kmod 包（在单独的 kmods 归档里），写进 Depends 会让 opkg 整包拒绝安装。
 透明代理需要 nft tproxy/socket/dummy/tun 内核模块，若固件未内置，需从
 固件 kmods 归档安装与内核匹配的对应 kmod。检查命令：

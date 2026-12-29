@@ -5,6 +5,9 @@ Pipeline:
   1. Fetch the Nikki official feed Packages index, resolve the four
      official packages (mihomo-meta, nikki, luci-app-nikki,
      luci-i18n-nikki-zh-cn), download them and verify SHA256.
+     Also fetch yq from the ImmortalWrt feed: nikki needs it at
+     runtime but self-built firmware feeds may not carry it, so it
+     is bundled into the package instead of being a Depends.
   2. Cross-compile Nikki MCP (Go, arm64) and assemble its ipk.
   3. Merge the five ipks into one bundle ipk (files + control +
      maintainer scripts). Upstream scripts/binaries are only
@@ -20,6 +23,7 @@ Environment:
   GO       path to go binary (default: go from PATH)
   UPX_BIN  path to upx binary (optional; compresses the MCP binary)
   FEED_URL Nikki feed base (default below)
+  YQ_FEED_URL ImmortalWrt packages feed base for yq (default below)
 """
 import argparse
 import hashlib
@@ -37,11 +41,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEED_URL = os.environ.get(
     "FEED_URL",
     "https://nikkinikki.pages.dev/openwrt-24.10/aarch64_cortex-a53/nikki")
+YQ_FEED_URL = os.environ.get(
+    "YQ_FEED_URL",
+    "https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT"
+    "/packages/aarch64_cortex-a53/packages")
 ARCH = "aarch64_cortex-a53"
 OFFICIAL = ["mihomo-meta", "nikki", "luci-app-nikki",
             "luci-i18n-nikki-zh-cn"]
 INTERNAL = {"nikki", "luci-app-nikki", "mihomo", "mihomo-meta",
-            "luci-app-nikki-mcp", "luci-i18n-nikki-zh-cn"}
+            "luci-app-nikki-mcp", "luci-i18n-nikki-zh-cn", "yq"}
 DIST = os.path.join(REPO, "dist")
 CACHE = os.path.join(REPO, ".cache")
 
@@ -119,6 +127,30 @@ def download_official(up):
                 f.write(data)
         paths[name] = dest
     return paths
+
+
+def download_yq():
+    """Resolve yq from the ImmortalWrt feed index, download + verify."""
+    index = parse_packages(fetch(YQ_FEED_URL + "/Packages").decode())
+    if "yq" not in index:
+        raise SystemExit(f"yq not found in feed index {YQ_FEED_URL}")
+    info = index["yq"]
+    os.makedirs(CACHE, exist_ok=True)
+    dest = os.path.join(CACHE, info["Filename"])
+    if not (os.path.exists(dest)
+            and hashlib.sha256(open(dest, "rb").read()).hexdigest()
+            == info.get("SHA256sum")):
+        print(f"download {info['Filename']}")
+        data = fetch(YQ_FEED_URL + "/" + info["Filename"])
+        digest = hashlib.sha256(data).hexdigest()
+        if info.get("SHA256sum") and digest != info["SHA256sum"]:
+            raise SystemExit(
+                f"sha256 mismatch for {info['Filename']}: "
+                f"{digest} != {info['SHA256sum']}")
+        with open(dest, "wb") as f:
+            f.write(data)
+    print(f"yq {info['Version']} from {YQ_FEED_URL}")
+    return dest, info["Version"]
 
 
 def make_tar(src_dir, out_path):
@@ -400,21 +432,22 @@ def merge(packages, combo, work):
         ["du", "-sb", root]).split()[0])
     luci_ver = combo["nikki_luci"]
     control_text = f"""Package: luci-app-nikki-mcp-bundle
-Version: {luci_ver}-5
+Version: {luci_ver}-6
 Architecture: {ARCH}
 Maintainer: nikki-mcp bundle (Nikki by nikkinikki-org)
 Section: luci
 Priority: optional
 Depends: {", ".join(depends)}
-Provides: nikki, luci-app-nikki, mihomo, mihomo-meta, luci-app-nikki-mcp, luci-i18n-nikki-zh-cn
-Conflicts: nikki, luci-app-nikki, mihomo-meta, mihomo-alpha, luci-app-nikki-mcp, luci-i18n-nikki-zh-cn
+Provides: nikki, luci-app-nikki, mihomo, mihomo-meta, luci-app-nikki-mcp, luci-i18n-nikki-zh-cn, yq
+Conflicts: nikki, luci-app-nikki, mihomo-meta, mihomo-alpha, luci-app-nikki-mcp, luci-i18n-nikki-zh-cn, yq
 Alternatives: 300:/usr/bin/mihomo:/usr/libexec/mihomo
 License: GPL3.0+
 Installed-Size: {installed}
 Description: Nikki {luci_ver} with Nikki MCP {combo['mcp']} in one package.
  Contains nikki {combo['nikki']}, mihomo-meta {combo['mihomo_meta']},
- luci-app-nikki {luci_ver}, luci-i18n-nikki-zh-cn and
- luci-app-nikki-mcp {combo['mcp']} (MCP server for AI agents).
+ luci-app-nikki {luci_ver}, luci-i18n-nikki-zh-cn,
+ luci-app-nikki-mcp {combo['mcp']} (MCP server for AI agents)
+ and yq (bundled; remove a separately installed yq first).
  MCP is read-only by default; its Bearer token is generated
  on first start and shown in LuCI > Services > Nikki > MCP.
  Transparent proxy needs nft tproxy/socket/dummy/tun kernel
@@ -482,7 +515,7 @@ exit 0
 
     os.makedirs(DIST, exist_ok=True)
     out = os.path.join(
-        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-5_{ARCH}.ipk")
+        DIST, f"luci-app-nikki-mcp-bundle_{luci_ver}-6_{ARCH}.ipk")
     assemble_ipk(root, ctrl, out)
 
     # verify payload == union of inputs
@@ -536,8 +569,10 @@ def main():
     mcp_ipk = build_mcp_ipk(work)
     packages = [(name, paths[name]) for name in OFFICIAL]
     packages.append(("luci-app-nikki-mcp", mcp_ipk))
+    yq_ipk, yq_ver = download_yq()
+    packages.append(("yq", yq_ipk))
     out, sha = merge(packages, combo, work)
-    info = dict(combo, ipk=os.path.basename(out), sha256=sha,
+    info = dict(combo, yq=yq_ver, ipk=os.path.basename(out), sha256=sha,
                 size=os.path.getsize(out))
     with open(os.path.join(DIST, "build-info.json"), "w") as f:
         json.dump(info, f, indent=2)
